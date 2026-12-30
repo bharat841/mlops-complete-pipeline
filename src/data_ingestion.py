@@ -1,5 +1,8 @@
 import pandas as pd
 import os
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
 from sklearn.model_selection import train_test_split
 import logging
 import yaml
@@ -46,17 +49,28 @@ def load_params(params_path: str) -> dict:
         raise
 
 def load_data(data_url: str) -> pd.DataFrame:
-    """Load data from a CSV file."""
-    try:
+    """Load a CSV, retrying transient network failures."""
+    if not data_url.startswith(('http://', 'https://')):
         df = pd.read_csv(data_url)
         logger.debug('Data loaded from %s', data_url)
         return df
-    except pd.errors.ParserError as e:
-        logger.error('Failed to parse the CSV file: %s', e)
-        raise
-    except Exception as e:
-        logger.error('Unexpected error occurred while loading the data: %s', e)
-        raise
+
+    for attempt in range(1, 4):
+        try:
+            with urlopen(data_url, timeout=30) as response:
+                df = pd.read_csv(response)
+            logger.debug('Data loaded from %s', data_url)
+            return df
+        except (URLError, TimeoutError, OSError) as e:
+            if attempt == 3:
+                logger.error('Could not download data from %s after %d attempts: %s', data_url, attempt, e)
+                raise
+            delay = 2 ** attempt
+            logger.warning('Download attempt %d failed (%s); retrying in %d seconds', attempt, e, delay)
+            time.sleep(delay)
+        except pd.errors.ParserError as e:
+            logger.error('Failed to parse the CSV file: %s', e)
+            raise
 
 def preprocess_data(df: pd.DataFrame) -> pd.DataFrame:
     """Preprocess the data."""
@@ -96,7 +110,7 @@ def main():
         save_data(train_data, test_data, data_path='./data')
     except Exception as e:
         logger.error('Failed to complete the data ingestion process: %s', e)
-        print(f"Error: {e}")
+        raise
 
 if __name__ == '__main__':
     main()

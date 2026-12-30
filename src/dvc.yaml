@@ -1,3 +1,45 @@
+stages:
+  data_ingestion:
+    cmd: python3 data_ingestion.py
+    deps:
+    - data_ingestion.py
+    params:
+    - data_ingestion.test_size
+    outs:
+    - data/raw
+  data_preprocessing:
+    cmd: python3 data_preprocessing.py
+    deps:
+    - data/raw
+    - data_preprocessing.py
+    outs:
+    - data/interim
+  feature_engineering:
+    cmd: python3 feature_engineering.py
+    deps:
+    - data/interim
+    - feature_engineering.py
+    params:
+    - feature_engineering.max_features
+    outs:
+    - data/processed
+  model_training:
+    cmd: python3 model_training.py
+    deps:
+    - data/processed
+    - model_training.py
+    params:
+    - model_building.n_estimators
+    - model_building.random_state
+    outs:
+    - models/model.pkl
+  model_evaluation:
+    cmd: python3 model_evaluation.py
+    deps:
+    - models/model.pkl
+    - model_evaluation.py
+    metrics:
+    - reports/metrics.json
 params:
 - dvclive/params.yaml
 metrics:
